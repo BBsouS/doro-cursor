@@ -98,6 +98,7 @@ cargo build --release --locked
 - **상세 고지 및 원작 IP 출처**: [NOTICE.md](./NOTICE.md)
 - 본 소프트웨어의 코드·렌더러·알고리즘을 이용한 일체의 상업적 이용 및 **캐릭터 교체(스킨 갈이) 유료 판매·후원 전용 배포**를 금지합니다.
 - 원작 IP: *GODDESS OF VICTORY: NIKKE* (© SHIFT UP Corp.) — 본 프로젝트는 비공식·비영리 팬 제작물입니다.
+- **기획 영감 (Inspiration)**: 마우스 포인터를 따라다니며 클릭·흔들기·수면에 반응하는 커서 펫 콘셉트는 웹 인터랙티브 프로젝트인 [**Cat cursor**](https://cat-cursor-xi.vercel.app/)에서 영감을 얻었으며, 본 프로젝트의 모든 Rust 렌더링·물리·도트 양자화·Win32 오버레이 코드와 도로롱 2.5D 벡터 모델링은 해당 프로젝트의 코드나 모델링을 복제하지 않고 100% 백지 상태에서 독자 설계·구현한 클린룸 저작물입니다.
 
 ---
 
@@ -109,4 +110,5 @@ cargo build --release --locked
 - **Interactive Reactions:** Left-click paw boop, right-click cheer hop, scroll-wheel 3D pirouette, left-drag dangling pendulum physics, horizontal shake dizziness, 10-second idle sleep, and Bongo Doro typing animation.
 - **Gamer & Anticheat Safe:** Zero network calls, zero global hooks (`SetWindowsHookEx` / `WH_MOUSE_LL` / `WH_KEYBOARD_LL`), zero keycode capture (keyless typing cadence via `GetLastInputInfo` timestamp difference only), fullscreen auto-pause, selective pointer hiding with crash-safe cursor restoration (`--watch`), and `HKCU\Software\DoroCursor` registry-only settings.
 - **Build from Source:** Standard Windows MSVC Rust toolchain: `cargo test --locked` and `cargo build --release --locked`.
+- **Inspiration:** Inspired by the interactive cursor companion concept of [**Cat cursor**](https://cat-cursor-xi.vercel.app/); unlike ports or clones, DoroCursor shares zero code or modeling with that project—every line of its Rust 2.5D vector morphing rig, pixel quantizer, physics state machine, and Win32 overlay was engineered 100% from scratch.
 - **License & IP Notice:** Licensed under [PolyForm Noncommercial License 1.0.0](./LICENSE) (Copyright © 2026 BBsouS). Commercial use and paid character-reskin distributions are strictly prohibited. Unofficial, non-commercial fan project inspired by *GODDESS OF VICTORY: NIKKE* (© SHIFT UP Corp.); zero official game assets are included. See [NOTICE.md](./NOTICE.md).

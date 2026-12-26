@@ -35,8 +35,16 @@ Required Notice: Copyright (c) 2026 BBsouS (https://github.com/BBsouS/doro-curso
 
 ---
 
+## 3. 기획 영감 및 클린룸 독자 구현 고지
+
+- 본 프로젝트의 반응형 커서 동반자 콘셉트는 웹 인터랙티브 프로젝트인 [**Cat cursor**](https://cat-cursor-xi.vercel.app/)에서 영감을 얻었습니다.
+- 본 저장소의 모든 Rust 소스코드, 도로롱 2.5D 베지어 모핑 모델링, 실시간 도트 양자화기, 물리·타건 상태머신 및 Win32 오버레이 구현은 해당 프로젝트나 서드파티 이식본의 코드·모델링·리소스를 단 1바이트도 복제하거나 차용하지 않고 100% 백지 상태에서 독자 설계·작성된 클린룸 저작물입니다.
+
+---
+
 ## English Summary
 
 - **Software Copyright:** Copyright (c) 2026 BBsouS. Licensed strictly under the [PolyForm Noncommercial License 1.0.0](./LICENSE).
 - **No Commercial Use or Reskinning for Profit:** Extracting any part of the 2.5D vector morphing renderer, real-time pixel quantizer, physics/input state machine, or Win32 overlay code—including derivative works with swapped characters or skins—for commercial sale, paywalled distribution (Patreon, BOOTH, Steam, etc.), or commercial bundling is strictly prohibited.
 - **Unofficial Fan Work & IP Attribution:** The "Doro" character depicted here is a community-derived fan character inspired by Dorothy from *GODDESS OF VICTORY: NIKKE* (© SHIFT UP Corp.). This is an unofficial, non-commercial fan project unaffiliated with SHIFT UP Corp. Zero official game images, audio, or assets are extracted or bundled; all visuals are generated procedurally via pure mathematical vector code.
+- **Inspiration & Clean-Room Implementation:** Inspired by the interactive cursor companion concept of [**Cat cursor**](https://cat-cursor-xi.vercel.app/). Zero source code, modeling, binaries, or assets were copied or ported; the entire Rust engine and Doro vector rig were designed and written 100% from scratch.
