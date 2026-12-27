@@ -168,6 +168,66 @@ impl CursorMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguagePref {
+    Auto = 0,    // 자동 (시스템 언어)
+    Korean = 1,  // 한국어
+    English = 2, // English
+}
+
+impl LanguagePref {
+    pub fn from_u32(v: u32) -> Self {
+        match v {
+            1 => Self::Korean,
+            2 => Self::English,
+            _ => Self::Auto,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiLang {
+    Korean,
+    English,
+}
+
+const LANG_KOREAN: u16 = 0x0012;
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetUserDefaultUILanguage() -> u16;
+}
+
+/// Pure resolver from user language preference and Windows LANGID to effective UI language.
+/// Primary language ID (`lang_id & 0x03ff`) == `0x0012` (`LANG_KOREAN`) yields Korean;
+/// all non-Korean locales (`en-US`, `ja-JP`, `zh-TW`, `de-DE`, etc.) yield English.
+#[inline]
+pub fn resolve_ui_lang_for_id(pref: LanguagePref, sys_lang_id: u16) -> UiLang {
+    match pref {
+        LanguagePref::Korean => UiLang::Korean,
+        LanguagePref::English => UiLang::English,
+        LanguagePref::Auto => {
+            if (sys_lang_id & 0x03ff) == LANG_KOREAN {
+                UiLang::Korean
+            } else {
+                UiLang::English
+            }
+        }
+    }
+}
+
+#[inline]
+pub fn effective_ui_lang(pref: LanguagePref) -> UiLang {
+    match pref {
+        LanguagePref::Korean => UiLang::Korean,
+        LanguagePref::English => UiLang::English,
+        LanguagePref::Auto => {
+            let sys_lang_id = unsafe { GetUserDefaultUILanguage() };
+            resolve_ui_lang_for_id(pref, sys_lang_id)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AppConfig {
     pub character: CharacterPreset,
     pub scale: ScalePreset,
@@ -178,6 +238,7 @@ pub struct AppConfig {
     pub pixel_style: PixelStyle,
     pub bounce: BouncePreset,
     pub typing_motion: bool,
+    pub language: LanguagePref,
 }
 
 impl Default for AppConfig {
@@ -192,6 +253,7 @@ impl Default for AppConfig {
             pixel_style: PixelStyle::Off,
             bounce: BouncePreset::Subtle,
             typing_motion: true,
+            language: LanguagePref::Auto,
         }
     }
 }
@@ -241,6 +303,9 @@ pub fn load_config() -> AppConfig {
     if let Some(v) = query_dword(hkey, "TypingMotion") {
         cfg.typing_motion = v != 0;
     }
+    if let Some(v) = query_dword(hkey, "Language") {
+        cfg.language = LanguagePref::from_u32(v);
+    }
     unsafe {
         RegCloseKey(hkey);
     }
@@ -278,6 +343,7 @@ pub fn save_config(cfg: AppConfig) {
     set_dword(hkey, "PixelMode", cfg.pixel_style as u32);
     set_dword(hkey, "WalkBounce", cfg.bounce as u32);
     set_dword(hkey, "TypingMotion", if cfg.typing_motion { 1 } else { 0 });
+    set_dword(hkey, "Language", cfg.language as u32);
     unsafe {
         RegCloseKey(hkey);
     }
@@ -457,6 +523,39 @@ mod tests {
         assert_eq!(def.pixel_style, PixelStyle::Off);
         assert!(def.auto_pause_fullscreen);
         assert!(def.typing_motion);
+        assert_eq!(def.language, LanguagePref::Auto);
+    }
+
+    #[test]
+    fn test_language_pref_and_auto_detection() {
+        assert_eq!(LanguagePref::from_u32(0), LanguagePref::Auto);
+        assert_eq!(LanguagePref::from_u32(1), LanguagePref::Korean);
+        assert_eq!(LanguagePref::from_u32(2), LanguagePref::English);
+        assert_eq!(LanguagePref::from_u32(3), LanguagePref::Auto);
+        assert_eq!(LanguagePref::from_u32(99), LanguagePref::Auto);
+        assert_eq!(LanguagePref::from_u32(u32::MAX), LanguagePref::Auto);
+
+        for lang in [LanguagePref::Auto, LanguagePref::Korean, LanguagePref::English] {
+            assert_eq!(LanguagePref::from_u32(lang as u32), lang);
+        }
+
+        // Auto detection: Korean primary language (0x0012) -> Korean; all others -> English
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0412), UiLang::Korean); // ko-KR
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0012), UiLang::Korean); // neutral ko
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0409), UiLang::English); // en-US
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0411), UiLang::English); // ja-JP
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0404), UiLang::English); // zh-TW
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0407), UiLang::English); // de-DE
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Auto, 0x0000), UiLang::English);
+
+        // Manual overrides ignore system LANGID
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Korean, 0x0409), UiLang::Korean);
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::Korean, 0x0411), UiLang::Korean);
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::English, 0x0412), UiLang::English);
+        assert_eq!(resolve_ui_lang_for_id(LanguagePref::English, 0x0411), UiLang::English);
+
+        assert_eq!(effective_ui_lang(LanguagePref::Korean), UiLang::Korean);
+        assert_eq!(effective_ui_lang(LanguagePref::English), UiLang::English);
     }
 
     #[test]

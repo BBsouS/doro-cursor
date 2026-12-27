@@ -164,7 +164,7 @@ pub fn dump_preview_sheet(path: &Path) -> Result<(), String> {
         (TileSpec::Doro { pose: bongo_doro, pixel: PixelStyle::Retro }, "RETRO PIXEL"),
     ];
 
-    section(&mut pm, 0, "DOROCURSOR V4.1 - STANDALONE PURE DORO VERIFICATION 2X");
+    section(&mut pm, 0, "DOROCURSOR V4.2 - STANDALONE PURE DORO VERIFICATION 2X");
     render_tile_strip(&mut pm, 34, 220, 1.50, &tiles, true);
 
     if let Some(parent) = path.parent() {

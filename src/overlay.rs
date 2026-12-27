@@ -1,8 +1,8 @@
 use crate::behavior::{DoroController, ScenePose};
 use crate::config::{
-    is_autostart_enabled, load_config, save_config, set_autostart_enabled, to_wide_null,
-    AppConfig, BouncePreset, CharacterPreset, CursorMode, OutlineStyle, PixelStyle, ScalePreset,
-    SpeedPreset,
+    effective_ui_lang, is_autostart_enabled, load_config, save_config, set_autostart_enabled,
+    to_wide_null, AppConfig, BouncePreset, CharacterPreset, CursorMode, LanguagePref, OutlineStyle,
+    PixelStyle, ScalePreset, SpeedPreset, UiLang,
 };
 use crate::cursor_hide::CursorHider;
 use crate::doro_model::{canvas_size_for, Renderer};
@@ -33,7 +33,8 @@ use windows_sys::Win32::UI::Input::{
     RIDEV_INPUTSINK, RID_INPUT, RIM_TYPEMOUSE,
 };
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
@@ -103,7 +104,223 @@ const CMD_CURSOR_HIDE_ALL: usize = 1303;
 
 const CMD_AUTO_FULLSCREEN: usize = 1351;
 const CMD_AUTOSTART: usize = 1401;
+
+const CMD_LANG_AUTO: usize = 1451;
+const CMD_LANG_KO: usize = 1452;
+const CMD_LANG_EN: usize = 1453;
+
 const CMD_EXIT: usize = 1999;
+
+struct TrayStrings {
+    tooltip: &'static str,
+    pause: &'static str,
+    scale_menu: &'static str,
+    scale_tiny: &'static str,
+    scale_mini: &'static str,
+    scale_small: &'static str,
+    scale_normal: &'static str,
+    scale_rec: &'static str,
+    scale_large: &'static str,
+    scale_king: &'static str,
+    scale_4k: &'static str,
+    speed_menu: &'static str,
+    speed_chill: &'static str,
+    speed_normal: &'static str,
+    speed_turbo: &'static str,
+    bounce_menu: &'static str,
+    bounce_off: &'static str,
+    bounce_subtle: &'static str,
+    bounce_bouncy: &'static str,
+    outline_menu: &'static str,
+    outline_white: &'static str,
+    outline_ink: &'static str,
+    outline_pink: &'static str,
+    pixel_menu: &'static str,
+    pixel_off: &'static str,
+    pixel_soft: &'static str,
+    pixel_retro: &'static str,
+    typing_motion: &'static str,
+    motion_menu: &'static str,
+    motion_punch: &'static str,
+    motion_cheer: &'static str,
+    motion_roll: &'static str,
+    motion_drag: &'static str,
+    motion_typing: &'static str,
+    motion_dizzy: &'static str,
+    motion_sleep: &'static str,
+    cursor_menu: &'static str,
+    cursor_show: &'static str,
+    cursor_ptr_only: &'static str,
+    cursor_hide_all: &'static str,
+    auto_fullscreen: &'static str,
+    autostart: &'static str,
+    lang_menu: &'static str,
+    lang_auto: &'static str,
+    lang_ko: &'static str,
+    lang_en: &'static str,
+    exit: &'static str,
+}
+
+const TRAY_STRINGS_KO: TrayStrings = TrayStrings {
+    tooltip: "DoroCursor v4.2 - 오리지널 도로롱 커서",
+    pause: "일시정지 (Ctrl+Alt+Shift+D)",
+    scale_menu: "크기",
+    scale_tiny: "초소형 미니 (0.50x)",
+    scale_mini: "아주 작게 (0.68x)",
+    scale_small: "작게 (0.85x)",
+    scale_normal: "보통 (1.00x)",
+    scale_rec: "원본 추천 (1.16x)",
+    scale_large: "크게 (1.40x)",
+    scale_king: "왕도로 (1.75x)",
+    scale_4k: "초대형 4K (2.20x)",
+    speed_menu: "속도",
+    speed_chill: "느긋하게",
+    speed_normal: "보통",
+    speed_turbo: "광속 도로롱",
+    bounce_menu: "이동 탄성",
+    bounce_off: "끄기 (다리만 종종걸음)",
+    bounce_subtle: "담백하게 (기본)",
+    bounce_bouncy: "뚱실하게 (찹쌀떡 탄성)",
+    outline_menu: "외곽선 스타일",
+    outline_white: "흰색 스티커 (기본)",
+    outline_ink: "검은 펜선만 (원본 느낌)",
+    outline_pink: "연분홍 스티커",
+    pixel_menu: "도트 감성",
+    pixel_off: "끄기 — 부드러운 피규어 (기본)",
+    pixel_soft: "살짝 도트 감성 (고밀도 픽셀)",
+    pixel_retro: "클래식 도트 (48px 레트로)",
+    typing_motion: "타이핑 모션 (타자 반응)",
+    motion_menu: "모션 테스트",
+    motion_punch: "콕 찌르기 / 앞발 펀치 (좌클릭)",
+    motion_cheer: "깡충 환호 인사 (우클릭)",
+    motion_roll: "빙그르르 3D 점프 (휠)",
+    motion_drag: "대롱대롱 들기 (드래그)",
+    motion_typing: "타닥타닥 타이핑 (키보드)",
+    motion_dizzy: "어질어질 쓰러지기",
+    motion_sleep: "잠자기",
+    cursor_menu: "Windows 커서",
+    cursor_show: "기본 커서 함께 표시",
+    cursor_ptr_only: "화살표·손가락만 숨김 (텍스트·크기조절 유지)",
+    cursor_hide_all: "모든 Windows 커서 숨김",
+    auto_fullscreen: "전체 화면 자동 일시정지",
+    autostart: "윈도우 시작 시 자동 실행",
+    lang_menu: "언어 (Language)",
+    lang_auto: "자동 (시스템 언어)",
+    lang_ko: "한국어",
+    lang_en: "English",
+    exit: "종료",
+};
+
+const TRAY_STRINGS_EN: TrayStrings = TrayStrings {
+    tooltip: "DoroCursor v4.2 - Original Doro Cursor",
+    pause: "Pause (Ctrl+Alt+Shift+D)",
+    scale_menu: "Size",
+    scale_tiny: "Tiny Mini (0.50x)",
+    scale_mini: "Mini (0.68x)",
+    scale_small: "Small (0.85x)",
+    scale_normal: "Normal (1.00x)",
+    scale_rec: "Recommended (1.16x)",
+    scale_large: "Large (1.40x)",
+    scale_king: "Big Doro (1.75x)",
+    scale_4k: "Giant 4K (2.20x)",
+    speed_menu: "Follow Speed",
+    speed_chill: "Relaxed",
+    speed_normal: "Normal",
+    speed_turbo: "Hyper Doro",
+    bounce_menu: "Walk Bounce",
+    bounce_off: "Off (Steady Trot)",
+    bounce_subtle: "Subtle (Default)",
+    bounce_bouncy: "Bouncy (Mochi)",
+    outline_menu: "Outline Style",
+    outline_white: "White Sticker (Default)",
+    outline_ink: "Ink Line Only",
+    outline_pink: "Soft Pink Sticker",
+    pixel_menu: "Pixel Style",
+    pixel_off: "Off — Smooth Figure (Default)",
+    pixel_soft: "Soft Pixel (High-Density)",
+    pixel_retro: "Classic Pixel (48px Retro)",
+    typing_motion: "Typing Motion (Bongo Doro)",
+    motion_menu: "Motion Test",
+    motion_punch: "Paw Boop (Left-Click)",
+    motion_cheer: "Cheer Hop (Right-Click)",
+    motion_roll: "360 Spin Jump (Scroll Wheel)",
+    motion_drag: "Dangle Swing (Left-Drag)",
+    motion_typing: "Bongo Typing (Keyboard)",
+    motion_dizzy: "Dizzy Tumble (Shake)",
+    motion_sleep: "Curl Up to Sleep",
+    cursor_menu: "System Cursor",
+    cursor_show: "Show System Cursor",
+    cursor_ptr_only: "Hide Arrow/Hand Only (Keep Text/Resize)",
+    cursor_hide_all: "Hide All System Cursors",
+    auto_fullscreen: "Auto-Pause in Fullscreen",
+    autostart: "Launch at Windows Startup",
+    lang_menu: "Language (언어)",
+    lang_auto: "Auto (System Default)",
+    lang_ko: "한국어",
+    lang_en: "English",
+    exit: "Exit",
+};
+
+fn tray_strings(lang: UiLang) -> &'static TrayStrings {
+    match lang {
+        UiLang::Korean => &TRAY_STRINGS_KO,
+        UiLang::English => &TRAY_STRINGS_EN,
+    }
+}
+
+#[cfg(test)]
+impl TrayStrings {
+    fn all_menu_labels(&self) -> Vec<&'static str> {
+        vec![
+            self.pause,
+            self.scale_menu,
+            self.scale_tiny,
+            self.scale_mini,
+            self.scale_small,
+            self.scale_normal,
+            self.scale_rec,
+            self.scale_large,
+            self.scale_king,
+            self.scale_4k,
+            self.speed_menu,
+            self.speed_chill,
+            self.speed_normal,
+            self.speed_turbo,
+            self.bounce_menu,
+            self.bounce_off,
+            self.bounce_subtle,
+            self.bounce_bouncy,
+            self.outline_menu,
+            self.outline_white,
+            self.outline_ink,
+            self.outline_pink,
+            self.pixel_menu,
+            self.pixel_off,
+            self.pixel_soft,
+            self.pixel_retro,
+            self.typing_motion,
+            self.motion_menu,
+            self.motion_punch,
+            self.motion_cheer,
+            self.motion_roll,
+            self.motion_drag,
+            self.motion_typing,
+            self.motion_dizzy,
+            self.motion_sleep,
+            self.cursor_menu,
+            self.cursor_show,
+            self.cursor_ptr_only,
+            self.cursor_hide_all,
+            self.auto_fullscreen,
+            self.autostart,
+            self.lang_menu,
+            self.lang_auto,
+            self.lang_ko,
+            self.lang_en,
+            self.exit,
+        ]
+    }
+}
 
 /// Pure fullscreen coverage classifier (separated for deterministic unit testing).
 /// Excludes Windows desktop/shell windows (`Progman`, `WorkerW`, `Shell_TrayWnd`, etc.)
@@ -619,6 +836,7 @@ impl AppState {
     fn show_tray_menu(&mut self) {
         self.in_menu = true;
         self.controller.on_left_button_up();
+        let tr = tray_strings(effective_ui_lang(self.config.language));
         unsafe {
             let menu = CreatePopupMenu();
             if menu.is_null() {
@@ -627,213 +845,236 @@ impl AppState {
             }
 
             let pause_flags = MF_STRING | check_flag(self.paused);
-            append_item(menu, pause_flags, CMD_PAUSE, "일시정지 (Ctrl+Alt+Shift+D)");
+            append_item(menu, pause_flags, CMD_PAUSE, tr.pause);
 
-            // 크기 submenu (8 presets)
+            // Size submenu (8 presets)
             let scale_menu = CreatePopupMenu();
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Tiny),
                 CMD_SCALE_TINY,
-                "초소형 미니 (0.50x)",
+                tr.scale_tiny,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Mini),
                 CMD_SCALE_MINI,
-                "아주 작게 (0.68x)",
+                tr.scale_mini,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Small),
                 CMD_SCALE_SMALL,
-                "작게 (0.85x)",
+                tr.scale_small,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Normal),
                 CMD_SCALE_NORMAL,
-                "보통 (1.00x)",
+                tr.scale_normal,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Recommended),
                 CMD_SCALE_REC,
-                "원본 추천 (1.16x)",
+                tr.scale_rec,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Large),
                 CMD_SCALE_LARGE,
-                "크게 (1.40x)",
+                tr.scale_large,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::King),
                 CMD_SCALE_KING,
-                "왕도로 (1.75x)",
+                tr.scale_king,
             );
             append_item(
                 scale_menu,
                 MF_STRING | check_flag(self.config.scale == ScalePreset::Ultra4K),
                 CMD_SCALE_4K,
-                "초대형 4K (2.20x)",
+                tr.scale_4k,
             );
-            let w_scale = to_wide_null("크기");
+            let w_scale = to_wide_null(tr.scale_menu);
             AppendMenuW(menu, MF_POPUP, scale_menu as usize, w_scale.as_ptr());
 
-            // 속도 submenu
+            // Follow Speed submenu
             let speed_menu = CreatePopupMenu();
             append_item(
                 speed_menu,
                 MF_STRING | check_flag(self.config.speed == SpeedPreset::Chill),
                 CMD_SPEED_CHILL,
-                "느긋하게",
+                tr.speed_chill,
             );
             append_item(
                 speed_menu,
                 MF_STRING | check_flag(self.config.speed == SpeedPreset::Normal),
                 CMD_SPEED_NORMAL,
-                "보통",
+                tr.speed_normal,
             );
             append_item(
                 speed_menu,
                 MF_STRING | check_flag(self.config.speed == SpeedPreset::Turbo),
                 CMD_SPEED_TURBO,
-                "광속 도로롱",
+                tr.speed_turbo,
             );
-            let w_speed = to_wide_null("속도");
+            let w_speed = to_wide_null(tr.speed_menu);
             AppendMenuW(menu, MF_POPUP, speed_menu as usize, w_speed.as_ptr());
 
-            // 이동 탄성 (뚱실감) submenu
+            // Walk Bounce submenu
             let bounce_menu = CreatePopupMenu();
             append_item(
                 bounce_menu,
                 MF_STRING | check_flag(self.config.bounce == BouncePreset::Off),
                 CMD_BOUNCE_OFF,
-                "끄기 (다리만 종종걸음)",
+                tr.bounce_off,
             );
             append_item(
                 bounce_menu,
                 MF_STRING | check_flag(self.config.bounce == BouncePreset::Subtle),
                 CMD_BOUNCE_SUBTLE,
-                "담백하게 (기본)",
+                tr.bounce_subtle,
             );
             append_item(
                 bounce_menu,
                 MF_STRING | check_flag(self.config.bounce == BouncePreset::Bouncy),
                 CMD_BOUNCE_BOUNCY,
-                "뚱실하게 (찹쌀떡 탄성)",
+                tr.bounce_bouncy,
             );
-            let w_bounce = to_wide_null("이동 탄성");
+            let w_bounce = to_wide_null(tr.bounce_menu);
             AppendMenuW(menu, MF_POPUP, bounce_menu as usize, w_bounce.as_ptr());
 
-            // 외곽선 스타일 submenu
+            // Outline Style submenu
             let outline_menu = CreatePopupMenu();
             append_item(
                 outline_menu,
                 MF_STRING | check_flag(self.config.outline == OutlineStyle::WhiteSticker),
                 CMD_OUTLINE_WHITE,
-                "흰색 스티커 (기본)",
+                tr.outline_white,
             );
             append_item(
                 outline_menu,
                 MF_STRING | check_flag(self.config.outline == OutlineStyle::InkOnly),
                 CMD_OUTLINE_INK,
-                "검은 펜선만 (원본 느낌)",
+                tr.outline_ink,
             );
             append_item(
                 outline_menu,
                 MF_STRING | check_flag(self.config.outline == OutlineStyle::PinkSticker),
                 CMD_OUTLINE_PINK,
-                "연분홍 스티커",
+                tr.outline_pink,
             );
-            let w_outline = to_wide_null("외곽선 스타일");
+            let w_outline = to_wide_null(tr.outline_menu);
             AppendMenuW(menu, MF_POPUP, outline_menu as usize, w_outline.as_ptr());
 
-            // 도트 감성 submenu (3 tiers)
+            // Pixel Style submenu (3 tiers)
             let pixel_menu = CreatePopupMenu();
             append_item(
                 pixel_menu,
                 MF_STRING | check_flag(self.config.pixel_style == PixelStyle::Off),
                 CMD_PIXEL_OFF,
-                "끄기 — 부드러운 피규어 (기본)",
+                tr.pixel_off,
             );
             append_item(
                 pixel_menu,
                 MF_STRING | check_flag(self.config.pixel_style == PixelStyle::Soft),
                 CMD_PIXEL_SOFT,
-                "살짝 도트 감성 (고밀도 픽셀)",
+                tr.pixel_soft,
             );
             append_item(
                 pixel_menu,
                 MF_STRING | check_flag(self.config.pixel_style == PixelStyle::Retro),
                 CMD_PIXEL_RETRO,
-                "클래식 도트 (48px 레트로)",
+                tr.pixel_retro,
             );
-            let w_pixel = to_wide_null("도트 감성");
+            let w_pixel = to_wide_null(tr.pixel_menu);
             AppendMenuW(menu, MF_POPUP, pixel_menu as usize, w_pixel.as_ptr());
 
             append_item(
                 menu,
                 MF_STRING | check_flag(self.config.typing_motion),
                 CMD_TYPING_MOTION,
-                "타이핑 모션 (타자 반응)",
+                tr.typing_motion,
             );
 
-            // 모션 테스트 submenu
+            // Motion Test submenu
             let motion_menu = CreatePopupMenu();
-            append_item(motion_menu, MF_STRING, CMD_MOTION_PUNCH, "콕 찌르기 / 앞발 펀치 (좌클릭)");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_CHEER, "깡충 환호 인사 (우클릭)");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_ROLL, "빙그르르 3D 점프 (휠)");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_DRAG, "대롱대롱 들기 (드래그)");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_TYPING, "타닥타닥 타이핑 (키보드)");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_DIZZY, "어질어질 쓰러지기");
-            append_item(motion_menu, MF_STRING, CMD_MOTION_SLEEP, "잠자기");
-            let w_motion = to_wide_null("모션 테스트");
+            append_item(motion_menu, MF_STRING, CMD_MOTION_PUNCH, tr.motion_punch);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_CHEER, tr.motion_cheer);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_ROLL, tr.motion_roll);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_DRAG, tr.motion_drag);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_TYPING, tr.motion_typing);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_DIZZY, tr.motion_dizzy);
+            append_item(motion_menu, MF_STRING, CMD_MOTION_SLEEP, tr.motion_sleep);
+            let w_motion = to_wide_null(tr.motion_menu);
             AppendMenuW(menu, MF_POPUP, motion_menu as usize, w_motion.as_ptr());
 
             AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
 
-            // Windows 커서 표시 방식 submenu (3 tiers)
+            // System Cursor submenu (3 tiers)
             let cur_mode = self.cursor_hider.desired_mode();
             let cursor_menu = CreatePopupMenu();
             append_item(
                 cursor_menu,
                 MF_STRING | check_flag(cur_mode == CursorMode::ShowDefault),
                 CMD_CURSOR_SHOW,
-                "기본 커서 함께 표시",
+                tr.cursor_show,
             );
             append_item(
                 cursor_menu,
                 MF_STRING | check_flag(cur_mode == CursorMode::HidePointerOnly),
                 CMD_CURSOR_PTR_ONLY,
-                "화살표·손가락만 숨김 (텍스트·크기조절 유지)",
+                tr.cursor_ptr_only,
             );
             append_item(
                 cursor_menu,
                 MF_STRING | check_flag(cur_mode == CursorMode::HideAll),
                 CMD_CURSOR_HIDE_ALL,
-                "모든 Windows 커서 숨김",
+                tr.cursor_hide_all,
             );
-            let w_cursor = to_wide_null("Windows 커서");
+            let w_cursor = to_wide_null(tr.cursor_menu);
             AppendMenuW(menu, MF_POPUP, cursor_menu as usize, w_cursor.as_ptr());
 
             append_item(
                 menu,
                 MF_STRING | check_flag(self.config.auto_pause_fullscreen),
                 CMD_AUTO_FULLSCREEN,
-                "전체 화면 자동 일시정지",
+                tr.auto_fullscreen,
             );
             append_item(
                 menu,
                 MF_STRING | check_flag(self.autostart),
                 CMD_AUTOSTART,
-                "윈도우 시작 시 자동 실행",
+                tr.autostart,
             );
 
+            // Language submenu
+            let lang_menu = CreatePopupMenu();
+            append_item(
+                lang_menu,
+                MF_STRING | check_flag(self.config.language == LanguagePref::Auto),
+                CMD_LANG_AUTO,
+                tr.lang_auto,
+            );
+            append_item(
+                lang_menu,
+                MF_STRING | check_flag(self.config.language == LanguagePref::Korean),
+                CMD_LANG_KO,
+                tr.lang_ko,
+            );
+            append_item(
+                lang_menu,
+                MF_STRING | check_flag(self.config.language == LanguagePref::English),
+                CMD_LANG_EN,
+                tr.lang_en,
+            );
+            let w_lang = to_wide_null(tr.lang_menu);
+            AppendMenuW(menu, MF_POPUP, lang_menu as usize, w_lang.as_ptr());
+
             AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
-            append_item(menu, MF_STRING, CMD_EXIT, "종료");
+            append_item(menu, MF_STRING, CMD_EXIT, tr.exit);
 
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&mut pt);
@@ -943,6 +1184,9 @@ impl AppState {
                     self.autostart = next;
                 }
             }
+            CMD_LANG_AUTO => self.set_language(LanguagePref::Auto),
+            CMD_LANG_KO => self.set_language(LanguagePref::Korean),
+            CMD_LANG_EN => self.set_language(LanguagePref::English),
             CMD_EXIT => {
                 self.quitting = true;
                 self.cleanup();
@@ -1009,6 +1253,30 @@ impl AppState {
         self.interval = ACTIVE;
     }
 
+    fn set_language(&mut self, pref: LanguagePref) {
+        self.config.language = pref;
+        save_config(self.config);
+        self.update_tray_tooltip();
+    }
+
+    fn update_tray_tooltip(&self) {
+        if !self.tray_added {
+            return;
+        }
+        unsafe {
+            let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
+            nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+            nid.hWnd = self.hwnd;
+            nid.uID = 1;
+            nid.uFlags = NIF_TIP;
+            let tip = tray_strings(effective_ui_lang(self.config.language)).tooltip;
+            for (dst, src) in nid.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
+                *dst = src;
+            }
+            Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
+    }
+
     fn register_tray_icon(&mut self) {
         unsafe {
             let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
@@ -1022,8 +1290,8 @@ impl AppState {
             } else {
                 self.fallback_icon
             };
-            let tip = "DoroCursor v4.1 - 오리지널 도로롱 커서";
-            for (dst, src) in nid.szTip.iter_mut().zip(tip.encode_utf16()) {
+            let tip = tray_strings(effective_ui_lang(self.config.language)).tooltip;
+            for (dst, src) in nid.szTip[..127].iter_mut().zip(tip.encode_utf16()) {
                 *dst = src;
             }
             if Shell_NotifyIconW(NIM_ADD, &nid) != 0 {
@@ -1370,5 +1638,45 @@ mod tests {
                 drop(surf); // debug_assert_ne!(DeleteObject, 0) verifies deselection before delete
             }
         }
+    }
+
+    fn has_unescaped_ampersand(s: &str) -> bool {
+        let bytes = s.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'&' {
+                if i + 1 < bytes.len() && bytes[i + 1] == b'&' {
+                    i += 2;
+                    continue;
+                }
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    #[test]
+    fn tray_menu_strings_have_no_unescaped_ampersands_and_valid_tooltips() {
+        assert!(has_unescaped_ampersand("Foo & Bar"));
+        assert!(!has_unescaped_ampersand("Foo && Bar"));
+        assert!(!has_unescaped_ampersand("Plain Text"));
+
+        for lang in [UiLang::Korean, UiLang::English] {
+            let tr = tray_strings(lang);
+            assert!(tr.tooltip.contains("v4.2"), "tooltip missing v4.2: {}", tr.tooltip);
+            assert!(tr.tooltip.encode_utf16().count() < 128);
+            for label in tr.all_menu_labels() {
+                assert!(!label.is_empty());
+                assert!(
+                    !has_unescaped_ampersand(label),
+                    "unescaped '&' in Win32 menu label: {label}"
+                );
+            }
+        }
+        assert_eq!(tray_strings(UiLang::Korean).lang_ko, "한국어");
+        assert_eq!(tray_strings(UiLang::English).lang_ko, "한국어");
+        assert_eq!(tray_strings(UiLang::Korean).lang_en, "English");
+        assert_eq!(tray_strings(UiLang::English).lang_en, "English");
     }
 }
